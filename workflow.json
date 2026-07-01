@@ -1,0 +1,468 @@
+{
+  "name": "Clockify-Asana",
+  "nodes": [
+    {
+      "parameters": {
+        "amount": 1
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        976,
+        64
+      ],
+      "id": "52f86e9d-2279-4f49-aea9-f85760055e60",
+      "name": "Wait",
+      "webhookId": "03f7a059-12de-4153-8496-f8ebc89ce3cb"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 19
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "7af15a96-986d-481c-b566-72ae833e6c65",
+      "name": "Trigger on schedule"
+    },
+    {
+      "parameters": {
+        "url": "https://api.clockify.me/api/v1/workspaces/YOUR_CLOCKIFY_WORKSPACE_ID/user/YOUR_CLOCKIFY_USER_ID/time-entries",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "clockifyApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "start",
+              "value": "={{ $now.startOf('day').toISO() }}"
+            },
+            {
+              "name": "end",
+              "value": "={{ $now.endOf('day').toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "6db68177-9344-43ce-9055-d4b48fe6ea06",
+      "name": "Fetch time entries (Clockify)",
+      "credentials": {
+        "clockifyApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Clockify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "e98d3c1b-819e-4bdd-88a8-abe70355dd01",
+      "name": "Loop over entries"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1a4c652d-4a4f-41e1-b46a-ddbde8116c5b",
+              "name": "description",
+              "value": "={{ $json.description || 'Wpis bez nazwy' }}",
+              "type": "string"
+            },
+            {
+              "id": "08eb9aec-de3e-45eb-843b-ea2e03ae429b",
+              "name": "timeStart",
+              "value": "={{ $json.timeInterval.start }}",
+              "type": "string"
+            },
+            {
+              "id": "91ab0b05-9115-4caa-b2bc-8096889683b5",
+              "name": "timeEnd",
+              "value": "={{ $json.timeInterval.end }}",
+              "type": "string"
+            },
+            {
+              "id": "ecaf5157-b4df-44b7-b37b-7fbcdebd4ad3",
+              "name": "projectId",
+              "value": "={{ $json.projectId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        624,
+        96
+      ],
+      "id": "35575556-130d-4cc8-89fb-b57c0c3727b6",
+      "name": "Prepare entry data"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.clockify.me/api/v1/workspaces/YOUR_CLOCKIFY_WORKSPACE_ID/projects/{{ $json.projectId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "clockifyApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        768,
+        64
+      ],
+      "id": "a90b03bc-bfd7-4181-ac4b-d31e47e08087",
+      "name": "Fetch project name (Clockify)",
+      "credentials": {
+        "clockifyApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Clockify account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://app.asana.com/api/1.0/projects?workspace=YOUR_ASANA_WORKSPACE_ID",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "asanaApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1200,
+        64
+      ],
+      "id": "4db2e2ee-f757-47a3-a064-387cbfbad95d",
+      "name": "Fetch projects (Asana)",
+      "credentials": {
+        "asanaApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Asana account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const clockifyProjectName = $('Fetch project name (Clockify)').first().json.name;\nconst asanaProjects = $('Fetch projects (Asana)').first().json.data;\nconst originalEntry = $('Prepare entry data').first().json;\n\nconst match = asanaProjects.find(p => p.name === clockifyProjectName);\n\nreturn [{\n  json: {\n    clockifyProjectName,\n    asanaProjectGid: match ? match.gid : null,\n    matched: !!match,\n    description: originalEntry.description,\n    timeStart: originalEntry.timeStart,\n    timeEnd: originalEntry.timeEnd\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        64
+      ],
+      "id": "8903084f-93a1-45c0-8e2e-edb295a7ed06",
+      "name": "Match project Clockify → Asana"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6a8c735a-c99d-41f1-a488-f3c2020617ef",
+              "leftValue": "={{ $json.matched }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1600,
+        64
+      ],
+      "id": "75551a8e-774d-4121-a074-164c1ffe1a84",
+      "name": "Project matched?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://app.asana.com/api/1.0/tasks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "asanaApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"data\": {\n    \"name\": \"{{ $json.description }}\",\n    \"notes\": \"Czas: {{ $json.timeStart }} – {{ $json.timeEnd }}\",\n    \"completed\": true,\n    \"projects\": [\"{{ $json.asanaProjectGid }}\"],\n    \"due_on\": \"{{ $now.toFormat('yyyy-MM-dd') }}\",\n    \"assignee\": \"me\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1808,
+        -32
+      ],
+      "id": "22c4a5a6-cf82-450e-9881-8533a4f89eeb",
+      "name": "Create task in Asana (with project)",
+      "credentials": {
+        "asanaApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Asana account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://app.asana.com/api/1.0/tasks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "asanaApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"data\": {\n    \"name\": \"{{ $json.description }}\",\n    \"notes\": \"Czas: {{ $json.timeStart }} – {{ $json.timeEnd }}\",\n    \"completed\": true,\n    \"workspace\": \"YOUR_ASANA_WORKSPACE_ID\",\n    \"due_on\": \"{{ $now.toFormat('yyyy-MM-dd') }}\",\n    \"assignee\": \"me\"\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1808,
+        160
+      ],
+      "id": "41554938-7203-4e05-8086-849b3e3294cf",
+      "name": "Create task in Asana (no project)",
+      "credentials": {
+        "asanaApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Asana account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 1. Pull time entries\nRuns on a schedule and fetches time entries from Clockify to be synced.",
+        "height": 288,
+        "width": 576
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -208,
+        -96
+      ],
+      "typeVersion": 1,
+      "id": "95ba1cc9-d5b0-464c-83c2-aa5f9b5c6dd4",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## 2. Resolve & match project\nClockify and Asana don't share project IDs. This block resolves the Clockify project name, pulls Asana's projects, and matches them by name. Wait respects Asana's API rate limit.",
+        "height": 512,
+        "width": 1184
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        368,
+        -160
+      ],
+      "typeVersion": 1,
+      "id": "0b170dfd-e7d3-4bb0-b59e-b0e9a0e48bad",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## 3. Create task in Asana\nRoutes each entry to the matched Asana project. If no match is found, the task is still created (with no project) so nothing is lost.",
+        "height": 512,
+        "width": 560
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1552,
+        -160
+      ],
+      "typeVersion": 1,
+      "id": "9330794e-6c8e-4256-8936-43271f3f1faf",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# ⏱️ Clockify → Asana — Time Sync\nAutomatically turns Clockify time entries into Asana tasks. No manual re-entry.",
+        "width": 640
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        832,
+        -336
+      ],
+      "typeVersion": 1,
+      "id": "231acad5-68cc-4cc9-82fd-4efcba6fe114",
+      "name": "Sticky Note3"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Fetch projects (Asana)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger on schedule": {
+      "main": [
+        [
+          {
+            "node": "Fetch time entries (Clockify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch time entries (Clockify)": {
+      "main": [
+        [
+          {
+            "node": "Loop over entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop over entries": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Loop over entries",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare entry data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare entry data": {
+      "main": [
+        [
+          {
+            "node": "Fetch project name (Clockify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch project name (Clockify)": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch projects (Asana)": {
+      "main": [
+        [
+          {
+            "node": "Match project Clockify → Asana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match project Clockify → Asana": {
+      "main": [
+        [
+          {
+            "node": "Project matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Project matched?": {
+      "main": [
+        [
+          {
+            "node": "Create task in Asana (with project)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create task in Asana (no project)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {},
+  "tags": []
+}
