@@ -2,7 +2,7 @@
 
 *An **n8n** automation that eliminates the daily, manual re-entry of time logs from Clockify into Asana. Instead of doing the same task twice — you configure it once.*
 
-*![][image1]*
+![n8n workflow](workflow.png)
 
 ---
 
